@@ -450,6 +450,7 @@ import { isSidebarDockedAtom } from "./Sidebar/Sidebar";
 import { StaticCanvas, InteractiveCanvas } from "./canvases";
 import NewElementCanvas from "./canvases/NewElementCanvas";
 import { isPointHittingLink } from "./hyperlink/helpers";
+import { parseMarkdownLink } from "./hyperlink/markdownLink";
 import { MagicIcon, copyIcon, fullscreenIcon } from "./icons";
 import { AppStateObserver, type OnStateChange } from "./AppStateObserver";
 
@@ -5678,6 +5679,8 @@ class App extends React.Component<AppProps, AppState> {
     const elementsMap = this.scene.getElementsMapIncludingDeleted();
 
     const updateElement = (nextOriginalText: string, isDeleted: boolean) => {
+      const mdLink = parseMarkdownLink(nextOriginalText);
+      const textForDimensions = mdLink ? mdLink.label : nextOriginalText;
       this.scene.replaceAllElements([
         // Not sure why we include deleted elements as well hence using deleted elements map
         ...this.scene.getElementsIncludingDeleted().map((_element) => {
@@ -5690,8 +5693,9 @@ class App extends React.Component<AppProps, AppState> {
                 _element,
                 getContainerElement(_element, elementsMap),
                 elementsMap,
-                nextOriginalText,
+                textForDimensions,
               ),
+              ...(!_element.link && mdLink ? { link: mdLink.url } : {}),
             });
           }
           return _element;

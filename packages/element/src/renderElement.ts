@@ -555,10 +555,17 @@ const drawElementOnCanvas = (
         context.canvas.setAttribute("dir", rtl ? "rtl" : "ltr");
         context.save();
         context.font = getFontString(element);
-        context.fillStyle =
+
+        const isMarkdownLink =
+          /^\[([^\]]+)\]\(([^)\s]+)\)$/.test(
+            element.originalText?.trim() ?? "",
+          ) && !!element.link;
+
+        const baseColor =
           renderConfig.theme === THEME.DARK
             ? applyDarkModeFilter(element.strokeColor)
             : element.strokeColor;
+        context.fillStyle = isMarkdownLink ? "#1971c2" : baseColor;
         context.textAlign = element.textAlign as CanvasTextAlign;
 
         // Canvas does not support multiline text by default
@@ -583,11 +590,18 @@ const drawElementOnCanvas = (
         );
 
         for (let index = 0; index < lines.length; index++) {
-          context.fillText(
-            lines[index],
-            horizontalOffset,
-            index * lineHeightPx + verticalOffset,
-          );
+          const lineY = index * lineHeightPx + verticalOffset;
+          context.fillText(lines[index], horizontalOffset, lineY);
+          if (isMarkdownLink) {
+            const textWidth = context.measureText(lines[index]).width;
+            const underlineX =
+              element.textAlign === "center"
+                ? horizontalOffset - textWidth / 2
+                : element.textAlign === "right"
+                ? horizontalOffset - textWidth
+                : horizontalOffset;
+            context.fillRect(underlineX, lineY + 2, textWidth, 1);
+          }
         }
         context.restore();
         if (shouldTemporarilyAttach) {
