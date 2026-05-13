@@ -11,7 +11,7 @@ import {
   applyDarkModeFilter,
   MIME_TYPES,
 } from "@excalidraw/common";
-import { normalizeLink, toValidURL } from "@excalidraw/common";
+import { normalizeLink, toValidURL, parseTextTokens } from "@excalidraw/common";
 import { hashString } from "@excalidraw/element";
 import { getUncroppedWidthAndHeight } from "@excalidraw/element";
 import {
@@ -668,23 +668,66 @@ const renderElementToSvg = (
             : element.textAlign === "right" || direction === "rtl"
             ? "end"
             : "start";
+        const baseColor =
+          renderConfig.theme === THEME.DARK
+            ? applyDarkModeFilter(element.strokeColor)
+            : element.strokeColor;
+        const linkColor =
+          renderConfig.theme === THEME.DARK
+            ? applyDarkModeFilter("#228be6")
+            : "#228be6";
+
         for (let i = 0; i < lines.length; i++) {
           const text = svgRoot.ownerDocument.createElementNS(SVG_NS, "text");
-          text.textContent = lines[i];
           text.setAttribute("x", `${horizontalOffset}`);
           text.setAttribute("y", `${i * lineHeightPx + verticalOffset}`);
           text.setAttribute("font-family", getFontFamilyString(element));
           text.setAttribute("font-size", `${element.fontSize}px`);
-          text.setAttribute(
-            "fill",
-            renderConfig.theme === THEME.DARK
-              ? applyDarkModeFilter(element.strokeColor)
-              : element.strokeColor,
-          );
+          text.setAttribute("fill", baseColor);
           text.setAttribute("text-anchor", textAnchor);
           text.setAttribute("style", "white-space: pre;");
           text.setAttribute("direction", direction);
           text.setAttribute("dominant-baseline", "alphabetic");
+
+          const tokens = parseTextTokens(lines[i]);
+          const hasLinks = tokens.some((t) => t.type === "link");
+
+          if (!hasLinks) {
+            text.textContent = lines[i];
+          } else {
+            for (const token of tokens) {
+              if (token.type === "plain") {
+                text.appendChild(
+                  svgRoot.ownerDocument.createTextNode(token.text),
+                );
+              } else {
+                const anchor = svgRoot.ownerDocument.createElementNS(
+                  SVG_NS,
+                  "a",
+                );
+                anchor.setAttributeNS(
+                  "http://www.w3.org/1999/xlink",
+                  "href",
+                  token.url,
+                );
+                anchor.setAttribute("href", token.url);
+                anchor.setAttribute("target", "_blank");
+                anchor.setAttribute("rel", "noopener noreferrer");
+                const tspan = svgRoot.ownerDocument.createElementNS(
+                  SVG_NS,
+                  "tspan",
+                );
+                tspan.textContent = token.text;
+                tspan.setAttribute(
+                  "style",
+                  `fill:${linkColor};text-decoration:underline;`,
+                );
+                anchor.appendChild(tspan);
+                text.appendChild(anchor);
+              }
+            }
+          }
+
           node.appendChild(text);
         }
 

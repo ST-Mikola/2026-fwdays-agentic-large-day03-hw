@@ -258,6 +258,7 @@ import {
   maybeHandleArrowPointlikeDrag,
   getUncroppedWidthAndHeight,
   getActiveTextElement,
+  getLinkHitRects,
 } from "@excalidraw/element";
 
 import type { GlobalPoint, LocalPoint, Radians } from "@excalidraw/math";
@@ -6668,6 +6669,39 @@ class App extends React.Component<AppProps, AppState> {
     }
   };
 
+  private getInlineLinkUrlAtSceneCoords = (
+    element: ExcalidrawElement,
+    sceneX: number,
+    sceneY: number,
+  ): string | null => {
+    if (!isTextElement(element)) {
+      return null;
+    }
+    const rects = getLinkHitRects(element.id);
+    if (!rects.length) {
+      return null;
+    }
+    const cx = element.x + element.width / 2;
+    const cy = element.y + element.height / 2;
+    const cos = Math.cos(-element.angle);
+    const sin = Math.sin(-element.angle);
+    const dx = sceneX - cx;
+    const dy = sceneY - cy;
+    const localX = cos * dx - sin * dy + element.width / 2;
+    const localY = sin * dx + cos * dy + element.height / 2;
+    for (const rect of rects) {
+      if (
+        localX >= rect.x &&
+        localX <= rect.x + rect.width &&
+        localY >= rect.y &&
+        localY <= rect.y + rect.height
+      ) {
+        return rect.url;
+      }
+    }
+    return null;
+  };
+
   private getTopLayerFrameAtSceneCoords = (sceneCoords: {
     x: number;
     y: number;
@@ -7226,7 +7260,17 @@ class App extends React.Component<AppProps, AppState> {
       if (isLaserTool) {
         return;
       }
-      if (
+
+      const inlineLinkUrl = hitElement
+        ? this.getInlineLinkUrlAtSceneCoords(
+            hitElement,
+            scenePointerX,
+            scenePointerY,
+          )
+        : null;
+      if (inlineLinkUrl && !this.state.editingTextElement) {
+        setCursor(this.interactiveCanvas, CURSOR_TYPE.POINTER);
+      } else if (
         hitElement &&
         (hitElement.link || isEmbeddableElement(hitElement)) &&
         this.state.selectedElementIds[hitElement.id] &&
@@ -7975,6 +8019,26 @@ class App extends React.Component<AppProps, AppState> {
       !this.state.selectedElementIds[this.hitLinkElement.id]
     ) {
       this.handleElementLinkClick(event);
+    } else if (!this.state.editingTextElement) {
+      const hitElement = this.getElementAtPosition(scenePointer.x, scenePointer.y);
+      if (hitElement) {
+        const inlineLinkUrl = this.getInlineLinkUrlAtSceneCoords(
+          hitElement,
+          scenePointer.x,
+          scenePointer.y,
+        );
+        if (inlineLinkUrl) {
+          const newWindow = window.open(undefined, "_blank");
+          if (newWindow) {
+            newWindow.opener = null;
+            newWindow.location = inlineLinkUrl;
+          }
+        } else if (this.state.viewModeEnabled) {
+          this.setState({ activeEmbeddable: null, selectedElementIds: {} });
+        }
+      } else if (this.state.viewModeEnabled) {
+        this.setState({ activeEmbeddable: null, selectedElementIds: {} });
+      }
     } else if (this.state.viewModeEnabled) {
       this.setState({
         activeEmbeddable: null,

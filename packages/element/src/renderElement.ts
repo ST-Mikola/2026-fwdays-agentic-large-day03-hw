@@ -24,7 +24,23 @@ import {
   invariant,
   applyDarkModeFilter,
   isSafari,
+  parseTextTokens,
 } from "@excalidraw/common";
+
+export type LinkHitRect = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  url: string;
+};
+
+const INLINE_LINK_COLOR = "#228be6";
+
+const linkHitRects = new Map<string, LinkHitRect[]>();
+
+export const getLinkHitRects = (elementId: string): LinkHitRect[] =>
+  linkHitRects.get(elementId) ?? [];
 
 import type {
   AppState,
@@ -555,21 +571,16 @@ const drawElementOnCanvas = (
         context.canvas.setAttribute("dir", rtl ? "rtl" : "ltr");
         context.save();
         context.font = getFontString(element);
-        context.fillStyle =
+        const baseColor =
           renderConfig.theme === THEME.DARK
             ? applyDarkModeFilter(element.strokeColor)
             : element.strokeColor;
-        context.textAlign = element.textAlign as CanvasTextAlign;
+        context.fillStyle = baseColor;
+        // Use "start" alignment so we can position each token manually
+        context.textAlign = "start";
 
         // Canvas does not support multiline text by default
         const lines = element.text.replace(/\r\n?/g, "\n").split("\n");
-
-        const horizontalOffset =
-          element.textAlign === "center"
-            ? element.width / 2
-            : element.textAlign === "right"
-            ? element.width
-            : 0;
 
         const lineHeightPx = getLineHeightInPx(
           element.fontSize,
@@ -582,12 +593,72 @@ const drawElementOnCanvas = (
           lineHeightPx,
         );
 
+        // Clear stale hit rects for this element before drawing any line
+        linkHitRects.set(element.id, []);
+        const elementLinkRects = linkHitRects.get(element.id)!;
+
+        const linkColor =
+          renderConfig.theme === THEME.DARK
+            ? applyDarkModeFilter(INLINE_LINK_COLOR)
+            : INLINE_LINK_COLOR;
+
         for (let index = 0; index < lines.length; index++) {
-          context.fillText(
-            lines[index],
-            horizontalOffset,
-            index * lineHeightPx + verticalOffset,
-          );
+          const lineY = index * lineHeightPx + verticalOffset;
+
+          if (rtl) {
+            // RTL: fall back to single fillText with original alignment
+            context.textAlign = element.textAlign as CanvasTextAlign;
+            const hOffset =
+              element.textAlign === "center"
+                ? element.width / 2
+                : element.textAlign === "right"
+                ? element.width
+                : 0;
+            context.fillStyle = baseColor;
+            context.fillText(lines[index], hOffset, lineY);
+            context.textAlign = "start";
+            continue;
+          }
+
+          const tokens = parseTextTokens(lines[index]);
+
+          // Compute total line width for alignment offset
+          let lineWidth = 0;
+          for (const token of tokens) {
+            lineWidth += context.measureText(token.text).width;
+          }
+
+          let tokenX =
+            element.textAlign === "center"
+              ? element.width / 2 - lineWidth / 2
+              : element.textAlign === "right"
+              ? element.width - lineWidth
+              : 0;
+
+          for (const token of tokens) {
+            const tokenWidth = context.measureText(token.text).width;
+
+            if (token.type === "link") {
+              context.fillStyle = linkColor;
+              context.fillText(token.text, tokenX, lineY);
+              context.fillStyle = linkColor;
+              context.fillRect(tokenX, lineY + 2, tokenWidth, 1);
+              context.fillStyle = baseColor;
+
+              elementLinkRects.push({
+                x: tokenX,
+                y: index * lineHeightPx,
+                width: tokenWidth,
+                height: lineHeightPx,
+                url: token.url,
+              });
+            } else {
+              context.fillStyle = baseColor;
+              context.fillText(token.text, tokenX, lineY);
+            }
+
+            tokenX += tokenWidth;
+          }
         }
         context.restore();
         if (shouldTemporarilyAttach) {
