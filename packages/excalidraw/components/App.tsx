@@ -450,6 +450,7 @@ import { isSidebarDockedAtom } from "./Sidebar/Sidebar";
 import { StaticCanvas, InteractiveCanvas } from "./canvases";
 import NewElementCanvas from "./canvases/NewElementCanvas";
 import { isPointHittingLink } from "./hyperlink/helpers";
+import { parseMarkdownLink, isSafeUrl } from "../markdownLink";
 import { MagicIcon, copyIcon, fullscreenIcon } from "./icons";
 import { AppStateObserver, type OnStateChange } from "./AppStateObserver";
 
@@ -5724,6 +5725,19 @@ class App extends React.Component<AppProps, AppState> {
       onSubmit: withBatchedUpdates(({ viaKeyboard, nextOriginalText }) => {
         const isDeleted = !nextOriginalText.trim();
         updateElement(nextOriginalText, isDeleted);
+
+        if (!isDeleted) {
+          const parsed = parseMarkdownLink(nextOriginalText);
+          if (parsed && isSafeUrl(parsed.url)) {
+            const updatedEl = this.scene.getElement(element.id);
+            if (updatedEl && !updatedEl.link) {
+              this.scene.mutateElement(updatedEl, {
+                link: parsed.url,
+              });
+              updateElement(parsed.label, false);
+            }
+          }
+        }
 
         // keyboard-submit keeps focus on the edited object. For bound text, keep
         // the container selected even if the text becomes empty and is deleted.
