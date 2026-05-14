@@ -1,5 +1,6 @@
 import {
   buildLineSegments,
+  parseMarkdownLinks,
 } from "@excalidraw/element/markdownLinks";
 import { getLineWidth } from "@excalidraw/element/textMeasurements";
 
@@ -33,7 +34,7 @@ export function computeLinkSpanBounds(
   lineHeightPx: number,
   verticalOffset: number,
 ): LinkSpanBounds[] {
-  const hyperlinks = element.hyperlinks ?? [];
+  const hyperlinks = parseMarkdownLinks(element.text);
   if (!hyperlinks.length) {
     return [];
   }

@@ -53,7 +53,7 @@ import {
   getBoundTextMaxWidth,
 } from "./textElement";
 import { getLineHeightInPx, getLineWidth } from "./textMeasurements";
-import { buildLineSegments } from "./markdownLinks";
+import { buildLineSegments, parseMarkdownLinks } from "./markdownLinks";
 import {
   isTextElement,
   isLinearElement,
@@ -583,7 +583,7 @@ const drawElementOnCanvas = (
           lineHeightPx,
         );
 
-        const hyperlinks = element.hyperlinks ?? [];
+        const hyperlinks = parseMarkdownLinks(element.text);
         const normalColor =
           renderConfig.theme === THEME.DARK
             ? applyDarkModeFilter(element.strokeColor)
