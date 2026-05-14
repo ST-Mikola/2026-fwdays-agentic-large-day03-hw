@@ -232,6 +232,17 @@ export type NonDeleted<TElement extends ExcalidrawElement> = TElement & {
 
 export type NonDeletedExcalidrawElement = NonDeleted<ExcalidrawElement>;
 
+export type ExcalidrawHyperlink = Readonly<{
+  /** The [label] portion of the markdown link */
+  label: string;
+  /** The (url) portion — stored verbatim, no HTML encoding */
+  url: string;
+  /** Inclusive char offset into element.text */
+  start: number;
+  /** Exclusive char offset into element.text */
+  end: number;
+}>;
+
 export type ExcalidrawTextElement = _ExcalidrawElementBase &
   Readonly<{
     type: "text";
@@ -254,6 +265,12 @@ export type ExcalidrawTextElement = _ExcalidrawElementBase &
      *  with font size (using `getLineHeightInPx` helper).
      */
     lineHeight: number & { _brand: "unitlessLineHeight" };
+    /**
+     * Parsed GFM inline hyperlinks within the text element.
+     * Optional for backwards compatibility — old elements won't have this field.
+     * Consumers must use `element.hyperlinks ?? []`.
+     */
+    hyperlinks?: readonly ExcalidrawHyperlink[];
   }>;
 
 export type ExcalidrawBindableElement =

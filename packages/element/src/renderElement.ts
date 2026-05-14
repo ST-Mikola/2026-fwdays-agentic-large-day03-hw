@@ -52,7 +52,8 @@ import {
   getBoundTextMaxHeight,
   getBoundTextMaxWidth,
 } from "./textElement";
-import { getLineHeightInPx } from "./textMeasurements";
+import { getLineHeightInPx, getLineWidth } from "./textMeasurements";
+import { buildLineSegments } from "./markdownLinks";
 import {
   isTextElement,
   isLinearElement,
@@ -582,12 +583,61 @@ const drawElementOnCanvas = (
           lineHeightPx,
         );
 
+        const hyperlinks = element.hyperlinks ?? [];
+        const normalColor =
+          renderConfig.theme === THEME.DARK
+            ? applyDarkModeFilter(element.strokeColor)
+            : element.strokeColor;
+        const linkColor =
+          renderConfig.theme === THEME.DARK ? "#60A5FA" : "#2563EB";
+        const fontString = getFontString(element);
+
+        let lineCharOffset = 0;
         for (let index = 0; index < lines.length; index++) {
-          context.fillText(
-            lines[index],
-            horizontalOffset,
-            index * lineHeightPx + verticalOffset,
-          );
+          const line = lines[index];
+          const y = index * lineHeightPx + verticalOffset;
+
+          if (!hyperlinks.length) {
+            context.fillStyle = normalColor;
+            context.fillText(line, horizontalOffset, y);
+          } else {
+            const segments = buildLineSegments(line, lineCharOffset, hyperlinks);
+
+            // Segment rendering requires textAlign="left" so each fillText
+            // uses x as the left edge. We compute startX from the alignment
+            // and the total visual line width to handle center/right correctly.
+            const totalLineWidth = segments.reduce(
+              (sum, seg) => sum + getLineWidth(seg.text, fontString),
+              0,
+            );
+            const startX =
+              element.textAlign === "center"
+                ? horizontalOffset - totalLineWidth / 2
+                : element.textAlign === "right"
+                ? horizontalOffset - totalLineWidth
+                : 0;
+
+            context.save();
+            context.textAlign = "left";
+            let x = startX;
+
+            for (const seg of segments) {
+              const segWidth = getLineWidth(seg.text, fontString);
+              if (seg.type === "link") {
+                context.fillStyle = linkColor;
+                context.fillText(seg.text, x, y);
+                // Underline: 1px rect just below the baseline
+                context.fillRect(x, y + element.fontSize * 0.1, segWidth, 1);
+              } else {
+                context.fillStyle = normalColor;
+                context.fillText(seg.text, x, y);
+              }
+              x += segWidth;
+            }
+            context.restore();
+          }
+
+          lineCharOffset += line.length + 1; // +1 for \n
         }
         context.restore();
         if (shouldTemporarilyAttach) {
