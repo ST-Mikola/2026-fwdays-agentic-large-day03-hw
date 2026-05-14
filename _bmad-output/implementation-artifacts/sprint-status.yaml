@@ -1,0 +1,16 @@
+# Sprint Status — Markdown Hyperlinks in Text Elements
+# Generated: 2026-05-14
+
+sprint:
+  name: "Sprint 1 — Markdown Hyperlinks MVP"
+  start_date: "2026-05-14"
+  last_updated: "2026-05-14"
+
+development_status:
+  1-1-markdown-link-detection: "review"
+
+# STATUS DEFINITIONS
+# ready-for-dev: story is written and ready for implementation
+# in-progress:   actively being developed
+# review:        implementation done, awaiting code review
+# done:          reviewed and merged
