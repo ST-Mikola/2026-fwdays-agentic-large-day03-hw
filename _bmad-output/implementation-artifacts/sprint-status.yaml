@@ -7,7 +7,8 @@ sprint:
   last_updated: "2026-05-14"
 
 development_status:
-  1-1-markdown-link-detection: "review"
+  1-1-markdown-link-detection: "done"
+  1-2-canvas-link-rendering: "done"
 
 # STATUS DEFINITIONS
 # ready-for-dev: story is written and ready for implementation

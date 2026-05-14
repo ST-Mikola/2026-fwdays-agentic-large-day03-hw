@@ -2,7 +2,7 @@
 id: 1-1
 key: 1-1-markdown-link-detection
 title: "Markdown Link Detection"
-status: review
+status: done
 epic: "Markdown Hyperlinks in Text Elements"
 ---
 
@@ -97,6 +97,30 @@ As a developer, I need a pure TypeScript module that parses GFM inline link synt
 - Vitest (used throughout `packages/element/src/__tests__/`)
 - Run: `yarn test:update` from repo root
 - Import pattern: `import { ... } from "../markdownLinks"`
+
+## Senior Developer Review (AI)
+
+**Review Date:** 2026-05-14
+**Outcome:** Changes Requested
+**Layers:** Blind Hunter ✓ | Edge Case Hunter ✓ | Acceptance Auditor ✓
+
+### Action Items
+
+- [x] [Review][Decision] Parse-time URL scheme filtering — **Decision: Option B chosen** — parser stores all URLs verbatim; callers must validate at click/render time. No parser change. [markdownLinks.ts]
+- [x] [Review][Patch] URLs containing `)` are truncated — **FIXED**: regex updated to `(?:[^()\s]|\([^()]*\))*` supporting balanced parens and rejecting whitespace [markdownLinks.ts:20]
+- [x] [Review][Patch] `indexOfClosingBracket` / regex inconsistency — **DISMISSED**: verified via Node.js trace that `indexOfClosingBracket` correctly returns labelEnd=6 for `[foo\]](url)`; false positive from Edge Case Hunter
+- [x] [Review][Patch] URL whitespace not rejected — **FIXED**: `\s` in regex `(?:[^()\s]|\([^()]*\))*` rejects URLs with spaces/tabs at parse time [markdownLinks.ts:20]
+- [x] [Review][Patch] `validateHyperlinkUrl` accepts `https:///path` — **DISMISSED**: `new URL("https:///path")` returns `hostname="path"` in Node.js (not empty); for special schemes https/http, URL parser either throws or normalizes; no empty-hostname vulnerability exists
+- [x] [Review][Defer] Code-unit vs code-point offsets — `start`/`end` are JS code-unit indices; astral-plane chars before a link shift grapheme-cluster positions. Pre-existing JS platform constraint. [markdownLinks.ts:25-26] — deferred, pre-existing
+- [x] [Review][Defer] `MAX_URL_LENGTH` in code units not bytes — `url.length` counts UTF-16 code units, not bytes per RFC 3986. Acceptable simplification. [markdownLinks.ts:3] — deferred, pre-existing
+
+### Review Follow-ups (AI)
+
+- [x] [AI-Review][Decision] Resolve parse-time URL filtering design question — Option B: store all, validate at use
+- [x] [AI-Review][High] Fix URL `)` truncation bug in regex — FIXED
+- [x] [AI-Review][High] Fix `indexOfClosingBracket` / regex boundary inconsistency — DISMISSED (false positive)
+- [x] [AI-Review][Med] Reject URLs with embedded whitespace — FIXED via `\s` in regex
+- [x] [AI-Review][Med] Reject `https:///path` (empty hostname) in validator — DISMISSED (false positive)
 
 ## Dev Agent Record
 
