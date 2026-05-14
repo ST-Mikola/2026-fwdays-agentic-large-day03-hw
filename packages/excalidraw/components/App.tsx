@@ -450,6 +450,16 @@ import { isSidebarDockedAtom } from "./Sidebar/Sidebar";
 import { StaticCanvas, InteractiveCanvas } from "./canvases";
 import NewElementCanvas from "./canvases/NewElementCanvas";
 import { isPointHittingLink } from "./hyperlink/helpers";
+import {
+  computeLinkSpanBounds,
+  linkSpanBoundsCache,
+  type LinkSpanBounds,
+} from "../renderer/linkSpanCache";
+import {
+  parseMarkdownLinks,
+  validateHyperlinkUrl,
+} from "@excalidraw/element/markdownLinks";
+import { getVerticalOffset } from "@excalidraw/common";
 import { MagicIcon, copyIcon, fullscreenIcon } from "./icons";
 import { AppStateObserver, type OnStateChange } from "./AppStateObserver";
 
@@ -683,6 +693,9 @@ class App extends React.Component<AppProps, AppState> {
   bindModeHandler: ReturnType<typeof setTimeout> | null = null;
 
   hitLinkElement?: NonDeletedExcalidrawElement;
+  /** Inline markdown link span hit on pointer-down; cleared on pointer-up. */
+  private hitInlineLinkBounds: LinkSpanBounds | null = null;
+  private hitInlineLinkElement: NonDeletedExcalidrawElement | null = null;
   lastPointerDownEvent: React.PointerEvent<HTMLElement> | null = null;
   lastPointerUpEvent: React.PointerEvent<HTMLElement> | PointerEvent | null =
     null;
@@ -6600,6 +6613,76 @@ class App extends React.Component<AppProps, AppState> {
     }
   };
 
+  /**
+   * Returns the inline link span (from our markdown hyperlinks) under the
+   * scene pointer for the given text element, or null if none.
+   * Coordinates are converted from scene space to element-local space,
+   * accounting for element rotation.
+   */
+  private getInlineLinkAtPosition = (
+    element: NonDeletedExcalidrawElement,
+    scenePointer: Readonly<{ x: number; y: number }>,
+  ): LinkSpanBounds | null => {
+    if (!isTextElement(element)) {
+      return null;
+    }
+    if (this.props.enableLinks === false) {
+      return null;
+    }
+    // Skip during text editing
+    if (this.state.editingTextElement?.id === element.id) {
+      return null;
+    }
+    // Skip if element is selected only via group (must enter group first)
+    if (
+      isSelectedViaGroup(this.state, element) &&
+      this.state.editingGroupId == null
+    ) {
+      return null;
+    }
+
+    // Get or compute bounds
+    let bounds = linkSpanBoundsCache.get(element.id, element.version);
+    if (!bounds) {
+      const fontString = getFontString(element);
+      const lineHeightPx = getLineHeightInPx(element.fontSize, element.lineHeight);
+      const vertOffset = getVerticalOffset(
+        element.fontFamily,
+        element.fontSize,
+        lineHeightPx,
+      );
+      bounds = computeLinkSpanBounds(element, fontString, lineHeightPx, vertOffset);
+      linkSpanBoundsCache.set(element.id, element.version, bounds);
+    }
+
+    if (!bounds.length) {
+      return null;
+    }
+
+    // Convert scene pointer → element-local (accounting for rotation)
+    const cx = element.x + element.width / 2;
+    const cy = element.y + element.height / 2;
+    const angle = -element.angle;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const dx = scenePointer.x - cx;
+    const dy = scenePointer.y - cy;
+    const localX = dx * cos - dy * sin + element.width / 2;
+    const localY = dx * sin + dy * cos + element.height / 2;
+
+    for (const bound of bounds) {
+      if (
+        localX >= bound.x &&
+        localX <= bound.x + bound.width &&
+        localY >= bound.y &&
+        localY <= bound.y + bound.height
+      ) {
+        return bound;
+      }
+    }
+    return null;
+  };
+
   private handleElementLinkClick = (
     event: React.PointerEvent<HTMLCanvasElement>,
   ) => {
@@ -7210,7 +7293,14 @@ class App extends React.Component<AppProps, AppState> {
       );
     }
 
+    // Check for inline markdown link hover on an already-selected element
     if (
+      hitElement &&
+      this.state.selectedElementIds[hitElement.id] &&
+      this.getInlineLinkAtPosition(hitElement, scenePointer)
+    ) {
+      setCursor(this.interactiveCanvas, CURSOR_TYPE.POINTER);
+    } else if (
       this.hitLinkElement &&
       !this.state.selectedElementIds[this.hitLinkElement.id]
     ) {
@@ -7970,7 +8060,41 @@ class App extends React.Component<AppProps, AppState> {
       );
     }
 
-    if (
+    // Open inline markdown link if a link span was hit on pointer-down
+    if (this.hitInlineLinkBounds && this.hitInlineLinkElement) {
+      const draggedDistance = pointDistance(
+        pointFrom(
+          this.lastPointerDownEvent!.clientX,
+          this.lastPointerDownEvent!.clientY,
+        ),
+        pointFrom(event.clientX, event.clientY),
+      );
+      if (draggedDistance <= DRAGGING_THRESHOLD) {
+        const hyperlinks = parseMarkdownLinks(this.hitInlineLinkElement.text);
+        const hyperlink = hyperlinks[this.hitInlineLinkBounds.hyperlinkIndex];
+        if (hyperlink && validateHyperlinkUrl(hyperlink.url)) {
+          const url = normalizeLink(hyperlink.url);
+          let customEvent;
+          if (this.props.onLinkOpen) {
+            customEvent = wrapEvent(EVENT.EXCALIDRAW_LINK, event.nativeEvent);
+            this.props.onLinkOpen(
+              { ...this.hitInlineLinkElement, link: url },
+              customEvent,
+            );
+          }
+          if (!customEvent?.defaultPrevented) {
+            const target = isLocalLink(url) ? "_self" : "_blank";
+            const newWindow = window.open(undefined, target);
+            if (newWindow) {
+              newWindow.opener = null;
+              newWindow.location = url;
+            }
+          }
+        }
+      }
+      this.hitInlineLinkBounds = null;
+      this.hitInlineLinkElement = null;
+    } else if (
       this.hitLinkElement &&
       !this.state.selectedElementIds[this.hitLinkElement.id]
     ) {
@@ -8466,6 +8590,10 @@ class App extends React.Component<AppProps, AppState> {
             );
         }
 
+        // Reset stale inline link state at the start of each pointer-down
+        this.hitInlineLinkBounds = null;
+        this.hitInlineLinkElement = null;
+
         this.hitLinkElement = this.getElementLinkAtPosition(
           pointerDownState.origin,
           hitElementMightBeLocked,
@@ -8473,6 +8601,23 @@ class App extends React.Component<AppProps, AppState> {
 
         if (this.hitLinkElement) {
           return true;
+        }
+
+        // Detect inline markdown link hit on an already-selected element
+        const hitEl = pointerDownState.hit.element;
+        if (
+          hitEl &&
+          this.state.selectedElementIds[hitEl.id] &&
+          this.props.enableLinks !== false
+        ) {
+          const inlineLinkBounds = this.getInlineLinkAtPosition(
+            hitEl,
+            pointerDownState.origin,
+          );
+          if (inlineLinkBounds) {
+            this.hitInlineLinkBounds = inlineLinkBounds;
+            this.hitInlineLinkElement = hitEl;
+          }
         }
 
         if (

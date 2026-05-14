@@ -131,3 +131,6 @@ export class LinkSpanBoundsCache {
     this.store.clear();
   }
 }
+
+/** Shared singleton used by App.tsx for hit-testing inline link spans. */
+export const linkSpanBoundsCache = new LinkSpanBoundsCache();
