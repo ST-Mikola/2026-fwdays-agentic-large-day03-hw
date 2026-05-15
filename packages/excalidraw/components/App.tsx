@@ -695,7 +695,7 @@ class App extends React.Component<AppProps, AppState> {
   hitLinkElement?: NonDeletedExcalidrawElement;
   /** Inline markdown link span hit on pointer-down; cleared on pointer-up. */
   private hitInlineLinkBounds: LinkSpanBounds | null = null;
-  private hitInlineLinkElement: NonDeletedExcalidrawElement | null = null;
+  private hitInlineLinkElement: NonDeleted<ExcalidrawTextElement> | null = null;
   lastPointerDownEvent: React.PointerEvent<HTMLElement> | null = null;
   lastPointerUpEvent: React.PointerEvent<HTMLElement> | PointerEvent | null =
     null;
@@ -8614,7 +8614,7 @@ class App extends React.Component<AppProps, AppState> {
             hitEl,
             pointerDownState.origin,
           );
-          if (inlineLinkBounds) {
+          if (inlineLinkBounds && isTextElement(hitEl)) {
             this.hitInlineLinkBounds = inlineLinkBounds;
             this.hitInlineLinkElement = hitEl;
           }
